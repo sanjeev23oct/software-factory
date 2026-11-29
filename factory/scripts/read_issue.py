@@ -148,18 +148,26 @@ def fetch(args):
             [(c["author"]["displayName"], c["created"], c["body"]) for c in f.get("comment", {}).get("comments", [])])
 
 
+# An issue someone is working on with the factory on their own machine. The runner leaves it alone,
+# even if it also carries the factory's label, so the same request is never built twice.
+LOCAL_LABEL = "local-sdlc"
+
+
 def listing(args):
     if args.source == "gitlab":
         who = "&assignee_username={}".format(quote(args.assignee)) if args.assignee else ""
-        found = gitlab(args, "issues?state=opened&labels={}&per_page=100{}".format(quote(args.label), who))
-        return [{"ref": str(i["iid"]), "title": i["title"]} for i in found]
+        found = gitlab(args, "issues?state=opened&labels={}&not[labels]={}&per_page=100{}".format(
+            quote(args.label), quote(LOCAL_LABEL), who))
+        return [{"ref": str(i["iid"]), "title": i["title"]} for i in found if LOCAL_LABEL not in i.get("labels", [])]
     if args.source == "github":
         who = "&assignee={}".format(quote(args.assignee)) if args.assignee else ""
         found = github("repos/{}/issues?state=open&labels={}&per_page=100{}".format(args.repo, quote(args.label), who))
-        return [{"ref": str(i["number"]), "title": i["title"]} for i in found if "pull_request" not in i]
+        return [{"ref": str(i["number"]), "title": i["title"]} for i in found if "pull_request" not in i
+                and LOCAL_LABEL not in [l["name"] for l in i.get("labels", [])]]
     if args.source == "jira":
         who = ' AND assignee = "{}"'.format(args.assignee) if args.assignee else ""
-        jql = quote('project = "{}" AND labels = "{}" AND statusCategory != Done{}'.format(args.project, args.label, who))
+        jql = quote('project = "{}" AND labels = "{}" AND (labels IS EMPTY OR labels != "{}") AND statusCategory != Done{}'.format(
+            args.project, args.label, LOCAL_LABEL, who))
         found = jira("/rest/api/2/search?jql={}&fields=summary&maxResults=100".format(jql))
         return [{"ref": i["key"], "title": i["fields"]["summary"]} for i in found["issues"]]
     return []
