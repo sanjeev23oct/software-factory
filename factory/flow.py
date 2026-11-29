@@ -191,11 +191,13 @@ def unchecked_tasks(item):
 
 
 def skill_dirs(wt=None):
-    """Where a task's skill may live: the pipeline's own skills, then the repository's `.claude/skills`.
+    """Where a task's skill may live: the pipeline's own skills, then the repository's `.claude/skills`, then any
+    shared library named in FACTORY_EXTRA_SKILLS (the local sandbox mounts ai-assets there).
 
     A team's shared skills (installed into each repository, for example from an ai-assets library) are
     then usable by the factory as they are. The pipeline's copy wins when both have a skill of that name."""
-    return [core.TARGETS / core.NAME / "skills"] + ([Path(wt) / ".claude" / "skills"] if wt else [])
+    shared = [Path(d) for d in os.environ.get("FACTORY_EXTRA_SKILLS", "").split(os.pathsep) if d]
+    return [core.TARGETS / core.NAME / "skills"] + ([Path(wt) / ".claude" / "skills"] if wt else []) + shared
 
 
 def maker_skills(wt=None):
@@ -1115,6 +1117,9 @@ def revise(item, gate, target, requests):
     produced = [Path(p).name for s in stages(item) if s["id"] == target for p in s.get("produces", [])]
     what = ("Revising {} with your reply".format(" and ".join(produced)) if produced
             else "Reworking what was built with your reply; it is checked again")
+    if item.get("source") not in ("gitlab", "github"):
+        print("{}: changes noted; `{}` will revise it on the next run".format(item["id"], target))
+        return
     ok, output = post_note(item, "Thanks. {}, and you'll get a new link to approve here. "
                                  "<!-- software-factory:revise {} -->\n".format(what, item["id"]), "note")
     if not ok:
@@ -1398,6 +1403,20 @@ def cmd_publish(args):
                                       "not pushed - " + (extra.stderr or "").strip()[:300]))
 
 
+def cmd_changes(args):
+    """Ask for changes at the gate an item waits at, as a reply on its issue would: for requests run locally."""
+    item = load(args.item)
+    stage = current(item)
+    if item["status"] != "waiting" or stage["by"] != "human":
+        raise core.FactoryError("{} is not waiting at a gate (it is {} at `{}`)".format(item["id"], item["status"], stage["id"]))
+    target = revise_target(item, stage)
+    if not target:
+        raise core.FactoryError("nothing before `{}` can take changes".format(stage["id"]))
+    note = {"who": os.environ.get("USER") or "you", "when": utc_now() + "Z", "text": args.text}
+    item.setdefault("waiting_since", utc_now())
+    revise(item, stage, target, [("{}@{}".format(note["who"], note["when"]), note)])
+
+
 def cmd_retry(args):
     item = load(args.item)
     if item["status"] != "blocked":
@@ -1465,6 +1484,7 @@ def main():
         p = sub.add_parser(name); p.add_argument("item", nargs="?"); p.set_defaults(fn=fn)
     for name, fn in (("done", cmd_done), ("retry", cmd_retry)):
         p = sub.add_parser(name); p.add_argument("item"); p.set_defaults(fn=fn)
+    p = sub.add_parser("changes"); p.add_argument("item"); p.add_argument("text"); p.set_defaults(fn=cmd_changes)
     p = sub.add_parser("approve"); p.add_argument("item"); p.add_argument("--skip", action="append")
     p.set_defaults(fn=cmd_approve)
     args = parser.parse_args()

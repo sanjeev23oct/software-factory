@@ -20,6 +20,7 @@ Exits 1 and lists every violation, or prints OK.
 
 import argparse
 import fnmatch
+import os
 import re
 import sys
 from pathlib import Path
@@ -116,7 +117,9 @@ def main():
     p.add_argument("tasks")
     p.add_argument("--skills-dir", action="append", help="may be given more than once")
     args = p.parse_args()
-    errors = lint(Path(args.tasks).read_text(), args.skills_dir)
+    # A shared skill library (ai-assets, in the local sandbox) counts as well, after the folders given.
+    shared = [d for d in os.environ.get("FACTORY_EXTRA_SKILLS", "").split(os.pathsep) if d]
+    errors = lint(Path(args.tasks).read_text(), (args.skills_dir or []) + shared if args.skills_dir else None)
     if errors:
         sys.exit("\n".join("- " + e for e in errors))
     print("OK")

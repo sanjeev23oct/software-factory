@@ -724,6 +724,8 @@ def run_headless(task):
         cmd += ["--add-dir", str(TARGETS / NAME)]
     if knowledge_dir():
         cmd += ["--add-dir", str(knowledge_dir())]
+    for shared in filter(None, os.environ.get("FACTORY_EXTRA_SKILLS", "").split(os.pathsep)):
+        cmd += ["--add-dir", shared]
     deny = deny_read()
     settings = {"permissions": {"deny": ["Read({})".format(p) for p in deny]},
                 "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
