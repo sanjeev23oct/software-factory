@@ -117,6 +117,15 @@ class ReadGuardTest(unittest.TestCase):
     def test_lets_ordinary_commands_through(self):
         self.assertEqual(0, self.guard("dotnet build backend/InfraManagement.slnx", ["**/.env", "**/*.csv"]))
 
+    def test_the_default_list_blocks_secrets_and_lets_work_through(self):
+        # Regression: `**/secrets/**` once reduced to `**`, which matched every word and blocked every command,
+        # and stripping "./" with lstrip turned `.env` into `env`, which let it through.
+        for command in ("dotnet build backend/InfraManagement.slnx", "pnpm test", "git status", "ls secrets", "node --test"):
+            self.assertEqual(0, self.guard(command, core.DENY_READ), command)
+        for command in ("cat .env", "cat ./.env", "git show HEAD:backend/.env", "cat config/secrets/prod.json",
+                        "python3 -c open('data/export.csv')"):
+            self.assertEqual(2, self.guard(command, core.DENY_READ), command)
+
 
 class ChangeScanTest(unittest.TestCase):
     def test_personal_data_in_added_lines_is_found_and_masked(self):

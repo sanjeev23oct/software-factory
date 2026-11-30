@@ -13,6 +13,19 @@ import re
 import sys
 
 
+def denied(word, patterns):
+    """`**/x` also matches a bare `x`; nothing else is loosened, so `**/secrets/**` never matches every word."""
+    return any(fnmatch.fnmatch(word, p) or (p.startswith("**/") and fnmatch.fnmatch(word, p[3:])) for p in patterns)
+
+
+def clean(word):
+    """A path as written, without a leading `./` (but keeping the dot of a name like `.env`)."""
+    word = word.strip()
+    while word.startswith("./"):
+        word = word[2:]
+    return word
+
+
 def main():
     patterns = json.loads(os.environ.get("FACTORY_DENY_READ") or "[]")
     try:
@@ -20,9 +33,8 @@ def main():
     except ValueError:
         return 0
     for word in re.split(r"[\s'\"=:;|&<>()]+", command):
-        word = word.strip().lstrip("./")
-        if word and any(fnmatch.fnmatch(word, p) or fnmatch.fnmatch(os.path.basename(word), p.split("/")[-1])
-                        for p in patterns):
+        word = clean(word)
+        if word and denied(word, patterns):
             print("The factory does not let agents read {}: it may hold secrets or personal data. "
                   "Work without it, and say so if the task cannot.".format(word), file=sys.stderr)
             return 2
