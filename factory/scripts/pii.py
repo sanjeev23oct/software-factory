@@ -24,6 +24,10 @@ PATTERNS = [
     ("PHONE", re.compile(r"(?<![\w+])(?:\+91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)")),
     ("PAN", re.compile(r"(?<![A-Z0-9])[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z](?![A-Z0-9])")),
     ("MAC", re.compile(r"(?<![0-9A-Fa-f:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])")),
+    # Cisco's format, as switches print it: 3c52.821a.2b3c
+    ("MAC", re.compile(r"(?<![0-9A-Fa-f.])[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?![0-9A-Fa-f.])")),
+    # Twelve bare hex digits look like hashes and ids too, so only right after the word MAC.
+    ("MAC", re.compile(r"(?i)\bmac(?:\s*(?:address|addr|id))?\s*[:=-]?\s*(?P<v>[0-9a-f]{12})(?![0-9a-f])")),
     ("IP", re.compile(r"(?<![\w.:])(?:(?:\d{1,3}\.){3}\d{1,3}|(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{1,4})*)(?![\w:])(?!\.\w)")),   # a full stop that ends the sentence is not part of it
 ]
 
@@ -76,12 +80,15 @@ def find(text, allow=()):
     found, taken = [], []
     for kind, pattern in PATTERNS:
         for m in pattern.finditer(text):
-            if any(m.start() < end and start < m.end() for start, end in taken):
+            # A pattern may match context (the word "MAC") as well; group "v" is then the value itself.
+            group = "v" if "v" in pattern.groupindex else 0
+            start, end = m.start(group), m.end(group)
+            if any(start < e and s < end for s, e in taken):
                 continue   # already claimed by a more specific kind
-            value = m.group().strip()
+            value = m.group(group).strip()
             if _real(kind, value) and not any(re.search(a, value) for a in allow):
-                found.append((m.start(), kind, value))
-                taken.append((m.start(), m.end()))
+                found.append((start, kind, value))
+                taken.append((start, end))
     return [(kind, value) for _, kind, value in sorted(found)]
 
 

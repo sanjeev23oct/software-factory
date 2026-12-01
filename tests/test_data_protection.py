@@ -31,6 +31,16 @@ class DetectTest(unittest.TestCase):
         text = "test@example.com at 192.0.2.10 and 127.0.0.1; totals 1500000, order 98765, card 4111 1111 1111 1111"
         self.assertEqual([], pii.find(text))
 
+    def test_mac_addresses_in_every_common_form(self):
+        for text in ("switch 3C:52:82:1A:2B:3C", "switch 3c-52-82-1a-2b-3c", "Gi1/0/1 3c52.821a.2b3c dynamic",
+                     "MAC 3C52821A2B3C on port 4", "mac address: 3c52821a2b3c"):
+            self.assertEqual(["MAC"], [k for k, _ in pii.find(text)], text)
+        self.assertEqual("MAC [MAC-1] on port 4", pii.redact("MAC 3C52821A2B3C on port 4")[0])   # the value only
+
+    def test_hashes_and_versions_are_not_macs_or_ips(self):
+        for text in ("commit 3c52821a2b3c fixed it", "sha 3c52821a2b3c4d5e", "upgrade to 10.0.404", "file v1.2.3.4"):
+            self.assertEqual([], pii.find(text), text)
+
     def test_aadhaar_needs_a_valid_checksum(self):
         self.assertEqual([], pii.find("reference 2345 6789 0123"))
 
