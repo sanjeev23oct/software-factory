@@ -34,6 +34,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
+import portable  # noqa: E402
+
 HOME = Path(__file__).resolve().parent.parent
 SKILLS = HOME / ".agents" / "skills"
 TARGETS = Path(os.environ.get("FACTORY_TARGETS_DIR", HOME / "targets"))
@@ -716,7 +719,7 @@ def run_headless(task):
     """Run a task with `claude -p`. Returns the cost in dollars."""
     _, front, body = (HOME / ".claude" / "agents" / (task["agent"] + ".md")).read_text().split("---\n", 2)
     tools = re.search(r"^tools:\s*(.+)$", front, re.M).group(1).replace(" ", "")
-    cmd = ["claude", "-p", task["prompt"], "--output-format", "json", "--setting-sources", "project",
+    cmd = [portable.program("claude"), "-p", task["prompt"], "--output-format", "json", "--setting-sources", "project",
            "--append-system-prompt", body, "--permission-mode", "acceptEdits", "--max-budget-usd", BUDGET_USD,
            "--tools", tools, "--add-dir", str(HOME)]
     if NAME and (TARGETS / NAME).is_dir():
@@ -729,7 +732,7 @@ def run_headless(task):
     deny = deny_read()
     settings = {"permissions": {"deny": ["Read({})".format(p) for p in deny]},
                 "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
-                    {"type": "command", "command": "python3 {}".format(HOME / "factory" / "scripts" / "read_guard.py")}]}]}}
+                    {"type": "command", "command": portable.hook(HOME / "factory" / "scripts" / "read_guard.py")}]}]}}
     cmd += ["--settings", json.dumps(settings)]
     for path in task.get("add_dirs", []):
         cmd += ["--add-dir", str(path)]

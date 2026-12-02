@@ -40,6 +40,7 @@ import factory as core
 
 sys.path.insert(0, str(Path(__file__).parent / "scripts"))
 import lint_tasks  # noqa: E402
+import portable  # noqa: E402
 import repositories  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parent / "scripts"
@@ -228,7 +229,7 @@ def run_script(item, stage):
             return False, "no repository has changes for this issue"
     if stage.get("intake"):
         where = ["--source", "file", "--ref", item["ref"]] if item["source"] == "file" else source_args(item["ref"])
-        cmd = ["python3", str(reader()), "--out", str(wt / "issue_context.md")] + where
+        cmd = [sys.executable, str(reader()), "--out", str(wt / "issue_context.md")] + where
         if item.get("source") == "gitlab" and item.get("spec"):
             # Screenshots attached to the issue become the reference screens a visual check compares with.
             cmd += ["--images", str(wt / item["spec"] / "reference")]
@@ -241,7 +242,7 @@ def run_script(item, stage):
     if skip_primary:
         output, passed = "primary: no changes", True
     else:
-        proc = subprocess.run(cmd, cwd=str(wt), text=True, capture_output=True)
+        proc = subprocess.run(portable.command(cmd), cwd=str(wt), text=True, capture_output=True)
         output, passed = (proc.stdout + proc.stderr).strip(), proc.returncode == 0
         if stage.get("intake") and passed and item.get("spec"):
             commit_paths(wt, [item["spec"] + "/reference"], "reference: {}".format(item["title"]))
@@ -266,7 +267,7 @@ def run_script(item, stage):
             return False, output + "\nprimary merge-request URL was not returned"
     for name, extra_wt in extras.changed(item).items():
         entry = extras.repos[name]
-        command = ["python3", str(SCRIPTS / "open_merge_request.py"),
+        command = [sys.executable, str(SCRIPTS / "open_merge_request.py"),
                    "--repo", str(extra_wt), "--host", entry["host"], "--project", entry["project"],
                    "--branch", extras.branch(item, name), "--target", entry["main"],
                    "--title", item["title"]]
@@ -338,7 +339,7 @@ def post_merge_requests(item, requests):
     note = STATE / "items" / "{}.merge-requests.md".format(item["id"])
     note.write_text("\n".join(body) + "\n")
     source = DEFINITION["source"]
-    cmd = ["python3", str(SCRIPTS / "post_issue_note.py"), "--source", source["type"]]
+    cmd = [sys.executable, str(SCRIPTS / "post_issue_note.py"), "--source", source["type"]]
     cmd += [arg for key in ("project", "host", "repo", "token_env") if source.get(key)
             for arg in ("--" + key.replace("_", "-"), source[key])]
     try:
@@ -654,7 +655,7 @@ def reader():
 
 
 def read_issue(extra):
-    proc = subprocess.run(["python3", str(reader())] + extra, text=True, capture_output=True)
+    proc = subprocess.run([sys.executable, str(reader())] + extra, text=True, capture_output=True)
     if proc.returncode:
         raise core.FactoryError((proc.stderr or proc.stdout).strip())
     return proc.stdout.strip()
@@ -1132,7 +1133,7 @@ def post_note(item, body, name):
     note = STATE / "items" / "{}.{}.md".format(item["id"], name)
     note.write_text(body)
     source = DEFINITION["source"]
-    cmd = ["python3", str(SCRIPTS / "post_issue_note.py"), "--source", source["type"]]
+    cmd = [sys.executable, str(SCRIPTS / "post_issue_note.py"), "--source", source["type"]]
     cmd += [a for key in ("project", "host", "repo", "token_env") if source.get(key)
             for a in ("--" + key.replace("_", "-"), source[key])]
     try:

@@ -14,10 +14,14 @@ Exits 1 and lists every problem, or prints a summary ending in OK.
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import portable  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
 from lint_tasks import EVIDENCE, parse  # noqa: E402
@@ -94,7 +98,7 @@ def cat1(spec, repo):
 
 
 def run(name, command, expected, env, repo):
-    proc = subprocess.run(["sh", "-c", command], cwd=str(repo), env=dict(env, PATH="/usr/bin:/bin"),
+    proc = subprocess.run(portable.shell(command), cwd=str(repo), env=dict(env, PATH=os.environ.get("PATH", "") if portable.WINDOWS else "/usr/bin:/bin"),
                           text=True, capture_output=True)
     lines = proc.stdout.strip().splitlines()
     # `grep -c` prints the count. Any other grep is counted by its matching lines.
