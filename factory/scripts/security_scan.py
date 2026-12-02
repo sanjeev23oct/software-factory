@@ -128,7 +128,7 @@ def personal_data(repo, base, allow):
             continue
         if not path or not line.startswith("+") or line.startswith("+++"):
             continue
-        for kind, value in pii.find(line[1:], allow):
+        for kind, value in pii.find(line[1:], allow, secrets=False):   # secrets are gitleaks' part of the gate
             found.append("{} {} in {}".format(kind.lower(), mask(value), path))
         if path.lower().endswith((".csv", ".tsv")) or (path.lower().endswith(".sql") and INSERT_ROW.match(line[1:])):
             rows[path] = rows.get(path, 0) + 1

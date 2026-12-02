@@ -715,6 +715,20 @@ def deny_read():
     return DENY_READ
 
 
+def pii_allow():
+    """Values the pipeline says are fine for agents to see (its pii-allow.txt and factory.json's pii.allow)."""
+    if not NAME:
+        return []
+    home, found = TARGETS / NAME, []
+    try:
+        found += json.loads((home / "factory.json").read_text()).get("pii", {}).get("allow", [])
+    except (OSError, ValueError):
+        pass
+    if (home / "pii-allow.txt").exists():
+        found += [a.strip() for a in (home / "pii-allow.txt").read_text().splitlines() if a.strip() and not a.startswith("#")]
+    return found
+
+
 def run_headless(task):
     """Run a task with `claude -p`. Returns the cost in dollars."""
     _, front, body = (HOME / ".claude" / "agents" / (task["agent"] + ".md")).read_text().split("---\n", 2)
@@ -731,7 +745,7 @@ def run_headless(task):
         cmd += ["--add-dir", shared]
     deny = deny_read()
     settings = {"permissions": {"deny": ["Read({})".format(p) for p in deny]},
-                "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                "hooks": {"PreToolUse": [{"matcher": "Bash|Read|Grep", "hooks": [
                     {"type": "command", "command": portable.hook(HOME / "factory" / "scripts" / "read_guard.py")}]}]}}
     cmd += ["--settings", json.dumps(settings)]
     for path in task.get("add_dirs", []):
@@ -745,7 +759,8 @@ def run_headless(task):
             "Bash(git show:*)", "Bash(git status:*)", "Bash(git rev-parse:*)", "Bash(git merge main)"]
     try:
         proc = subprocess.run(cmd, cwd=task["cwd"], text=True, capture_output=True, timeout=AGENT_TIMEOUT,
-                              env=dict(os.environ, FACTORY_DENY_READ=json.dumps(deny)))
+                              env=dict(os.environ, FACTORY_DENY_READ=json.dumps(deny),
+                                       FACTORY_PII_ALLOW=json.dumps(pii_allow())))
     except subprocess.TimeoutExpired:
         raise FactoryError("{} agent ran past {} minutes and was stopped".format(task["agent"], AGENT_TIMEOUT // 60))
     try:
