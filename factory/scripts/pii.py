@@ -128,9 +128,13 @@ def find(text, allow=(), secrets=True):
             if any(start < e and s < end for s, e in taken):
                 continue   # already claimed by a more specific kind
             value = m.group(group).strip()
-            if _real(kind, value) and not any(re.search(a, value) for a in allow):
+            if not _real(kind, value):
+                continue
+            # An allowed value still claims its text, so a smaller pattern can't match inside it (an allowed card
+            # number must not come back as an Aadhaar number, nor an allowed password as part of an email).
+            taken.append((start, end))
+            if not any(re.search(a, value) for a in allow):
                 found.append((start, kind, value))
-                taken.append((start, end))
     return [(kind, value) for _, kind, value in sorted(found)]
 
 

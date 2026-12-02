@@ -46,6 +46,7 @@ DEFAULT_TARGET = "tasklite"
 MAX_REVIEW_ROUNDS = 3
 BUDGET_USD = os.environ.get("FACTORY_MAX_BUDGET_USD", "3")
 MODEL = os.environ.get("FACTORY_MODEL")
+AGENT = os.environ.get("FACTORY_AGENT", "claude")   # which coding agent runs the factory's agents: claude or codex
 LAST_SESSION = None
 AGENT_TIMEOUT = int(os.environ.get("FACTORY_AGENT_TIMEOUT_MINUTES", "45")) * 60
 
@@ -729,9 +730,33 @@ def pii_allow():
     return found
 
 
+def run_with_codex(task, body):
+    """The same task with Codex. Its role's instructions come first in the prompt (Codex has no separate system
+    prompt option), and the same checks follow its work as follow Claude's."""
+    import codex_agent
+    deny = deny_read()
+    outcome = codex_agent.run(
+        "{}\n\n---\n\n{}".format(body.strip(), task["prompt"]), task["cwd"],
+        model=os.environ.get("FACTORY_CODEX_MODEL") or None,   # Claude's model names mean nothing to Codex
+        writable=task.get("add_dirs", []), timeout=AGENT_TIMEOUT,
+        env={"FACTORY_DENY_READ": json.dumps(deny), "FACTORY_PII_ALLOW": json.dumps(pii_allow()), "ITB_FACTORY_SESSION": "1"})
+    global LAST_SESSION, LAST_REPLY
+    LAST_SESSION, LAST_REPLY = outcome["session_id"], outcome["result"]
+    if outcome["usage_limit"]:
+        raise UsageLimit("Codex's usage limit was reached: {}".format((outcome["error"] or outcome["result"])[-300:]))
+    if outcome["timed_out"]:
+        raise FactoryError("{} agent ran past {} minutes and was stopped".format(task["agent"], AGENT_TIMEOUT // 60))
+    if not outcome["ok"]:
+        raise FactoryError("{} agent failed (Codex): {}".format(task["agent"], (outcome["error"] or outcome["result"])[-2000:]))
+    return outcome["cost_usd"]
+
+
 def run_headless(task):
-    """Run a task with `claude -p`. Returns the cost in dollars."""
+    """Run a task with `claude -p`, or with `codex exec` when FACTORY_AGENT is codex. Returns the cost in dollars
+    (for Codex, an estimate from its tokens)."""
     _, front, body = (HOME / ".claude" / "agents" / (task["agent"] + ".md")).read_text().split("---\n", 2)
+    if AGENT == "codex":
+        return run_with_codex(task, body)
     tools = re.search(r"^tools:\s*(.+)$", front, re.M).group(1).replace(" ", "")
     cmd = [portable.program("claude"), "-p", task["prompt"], "--output-format", "json", "--setting-sources", "project",
            "--append-system-prompt", body, "--permission-mode", "acceptEdits", "--max-budget-usd", BUDGET_USD,
