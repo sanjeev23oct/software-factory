@@ -155,7 +155,8 @@ def read_skill(path):
             key, _, value = line.partition(":")
             if value:
                 meta[key.strip()] = value.strip()
-    return {"name": path.parent.name, "description": meta.get("description", ""), "applies_to": meta.get("applies_to", ""),
+    return {"name": path.parent.name, "description": meta.get("description", ""),
+            "applies_to": meta.get("paths") or meta.get("applies_to", ""),   # Claude Code's `paths`; older skills said applies_to
             "body": body.strip()}
 
 
@@ -197,7 +198,7 @@ def save_skill(data):
     folder.mkdir(parents=True, exist_ok=True)
     globs = ", ".join(g.strip() for g in data.get("applies_to", "").split(",") if g.strip())
     front = "---\nname: {}\ndescription: {}\n".format(name, " ".join(data["description"].split()))
-    front += "applies_to: {}\n".format(globs) if (globs or name.startswith("build-")) else ""
+    front += "paths: {}\n".format(globs) if globs else ""   # Claude Code's standard field for the files a skill is for
     (folder / "SKILL.md").write_text(front + "---\n" + data["body"].strip() + "\n")
     return name
 

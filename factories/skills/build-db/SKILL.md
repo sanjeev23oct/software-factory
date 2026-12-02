@@ -1,7 +1,6 @@
 ---
 name: build-db
 description: Maker skill: build one database change: a table, a column, a stored function. Named by tasks in tasks.md.
-applies_to: 
 ---
 # build-db
 

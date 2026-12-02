@@ -1,7 +1,6 @@
 ---
 name: build-ui-logic
 description: Maker skill: build UI logic, the functions that decide what is shown. Named by tasks in tasks.md.
-applies_to: 
 ---
 # build-ui-logic
 

@@ -1,7 +1,6 @@
 ---
 name: build-backend
 description: Maker skill: build one backend artifact: a model, a data-access function, a service, an endpoint. Named by tasks in tasks.md.
-applies_to: 
 ---
 # build-backend
 

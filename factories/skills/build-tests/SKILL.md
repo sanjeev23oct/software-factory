@@ -1,7 +1,6 @@
 ---
 name: build-tests
 description: Maker skill: write the automated tests for a section. Named by tasks in tasks.md.
-applies_to: 
 ---
 # build-tests
 

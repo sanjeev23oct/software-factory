@@ -8,11 +8,6 @@ check, and a merge request out.
 It takes about an hour for a repository that already builds and tests from the
 command line. Most of that time is writing down rules you already follow.
 
-> **New client on the factory server instead?** If you want an empty app that
-> grows one request at a time, on the server that already runs the factory, use
-> `sandbox/setup.sh`: one command. See [sandbox/README.md](../sandbox/README.md).
-> This guide is for your own codebase, with its own stack.
-
 ---
 
 ## What you end up with
@@ -218,14 +213,14 @@ For a skill with another name, or to tighten the plan check:
 1. **Give it a `build-` name**, by renaming it in the repository or copying it
    into the pipeline: `cp -r ~/code/shop/.claude/skills/add-endpoint targets/shop/skills/build-endpoint`
 2. **Say which files it is for**, in its front matter, so the plan checker can
-   tell a task named the right skill. Without `applies_to` the skill can still be
+   tell a task named the right skill. Without `paths` the skill can still be
    named; the checker just can't catch a task that names the wrong one.
 
    ```markdown
    ---
    name: build-endpoint
    description: Add one HTTP endpoint with its handler, validation and route.
-   applies_to: src/api/**, src/routes/**
+   paths: src/api/**, src/routes/**
    ---
    ```
 
@@ -283,11 +278,10 @@ both take the same issues.
 
 ## Step 9. Add screens to try, and screens to match (UI work)
 
-- **A Try it link** needs a preview server that serves each `factory/<item>`
-  branch. The sandbox one ([sandbox/preview/](../sandbox/preview/)) serves
-  static sites (HTML, CSS, JavaScript). An app that needs a backend running
-  needs its own preview deployment; set `FACTORY_PREVIEW_URL` to its address,
-  with `{item}`.
+- **A Try it link** needs a deployment of each `factory/<item>` branch: your
+  review apps or dev deployments. Set `FACTORY_PREVIEW_URL` to their address,
+  with `{item}` or `{branch}`. Without it, the factory says so and carries on;
+  people review the merge request instead.
 - **Matching a design:** attach a screenshot to the issue. The `ui-app` pipeline
   turns it into a contract you approve, checks the built screen against it, and
   shows reference, built and difference at the screens gate. It needs Chrome on
@@ -299,7 +293,7 @@ both take the same issues.
 
 | What you see | What it means | Do this |
 |---|---|---|
-| `lint-tasks` fails: a task's skill doesn't own its file | The skill named on a task has no `applies_to` that matches the file | Add `applies_to` to the skill, or add a skill for those files |
+| `lint-tasks` fails: a task's skill doesn't own its file | The skill named on a task has no `paths` that matches the file | Add `applies_to` to the skill, or add a skill for those files |
 | The checker fails every section, saying it couldn't run the tests | It isn't allowed to run your test command | Add the command to `allowed_tools` in `target.json` |
 | `approve` is ignored | `/approve` with a slash is swallowed by GitLab, or the person isn't in `approvers` | Reply `approve`, without a slash; check `approvers` |
 | A stage is **Stopped** after 3 attempts | It failed `max_attempts` times | Read the last findings on the issue, fix the cause, then `flow.py --target shop retry <item>` |

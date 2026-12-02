@@ -1,7 +1,6 @@
 ---
 name: build-ui
 description: Maker skill: build one UI artifact when no more specific UI skill fits. Named by tasks in tasks.md.
-applies_to: 
 ---
 # build-ui
 

@@ -1,7 +1,6 @@
 ---
 name: build-ui-page
 description: Maker skill: wire a UI change into the page: the page itself, events, styles, and sample data. Named by tasks in tasks.md.
-applies_to: 
 ---
 # build-ui-page
 

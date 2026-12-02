@@ -1,7 +1,6 @@
 ---
 name: build-ui-view
 description: Maker skill: build UI view code, the markup for a piece of the screen. Named by tasks in tasks.md.
-applies_to: 
 ---
 # build-ui-view
 

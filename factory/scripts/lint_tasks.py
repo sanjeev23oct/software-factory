@@ -12,8 +12,8 @@ Rules:
   4. Every gate names the evidence file its checker writes.
   5. The file says, before its first section, that a maker builds and a
      separate checker verifies.
-  6. A task names the skill that fits the files it touches. A skill says what
-     it is for with `applies_to:` in its front matter.
+  6. A task names the skill that fits the files it touches. A skill says which
+     files it builds with Claude Code's standard `paths:` field (globs).
 
 Exits 1 and lists every violation, or prints OK.
 """
@@ -34,17 +34,35 @@ EVIDENCE = re.compile(r"evidence/[\w.\-]+\.md")
 PATH = re.compile(r"`([\w./-]*[\w-]+\.[A-Za-z]{1,5})`")
 
 
+def front_matter(text):
+    """The front matter's fields, as strings; a YAML list (`paths:` followed by `- glob` lines) is joined with commas."""
+    if not text.startswith("---"):
+        return {}
+    meta, key = {}, None
+    for line in text.split("---")[1].splitlines():
+        item = re.match(r"^\s+-\s+(.+)$", line)
+        if item and key:
+            meta[key] = (meta[key] + ", " if meta[key] else "") + item.group(1).strip().strip("'\"")
+            continue
+        name, sep, value = line.partition(":")
+        if sep and not line.startswith((" ", "\t")):
+            key = name.strip()
+            meta[key] = value.strip()
+    return meta
+
+
 def load_skills(skills_dirs):
-    """{name: {"description": ..., "applies_to": [globs]}} for every skill in the given folders."""
+    """{name: {"description": ..., "applies_to": [globs]}} for every skill in the given folders.
+
+    Which files a skill builds is Claude Code's standard `paths` field (globs; Claude Code also loads the skill
+    when those files are worked on). Older skills said `applies_to`, which is still read."""
     skills = {}
     for folder in skills_dirs or []:
         for path in sorted(Path(folder).glob("*/SKILL.md")):
-            meta = {}
-            for line in path.read_text().split("---")[1].splitlines() if path.read_text().startswith("---") else []:
-                key, _, value = line.partition(":")
-                meta[key.strip()] = value.strip()
-            skills.setdefault(path.parent.name, {"description": meta.get("description", ""),
-                                                 "applies_to": [g.strip() for g in meta.get("applies_to", "").split(",") if g.strip()]})
+            meta = front_matter(path.read_text(errors="replace"))
+            globs = meta.get("paths") or meta.get("applies_to", "")
+            skills.setdefault(path.parent.name, {"description": meta.get("description", ""), "name": meta.get("name", ""),
+                                                 "applies_to": [g.strip().strip("'\"") for g in globs.split(",") if g.strip()]})
     return skills
 
 
