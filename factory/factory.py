@@ -760,7 +760,9 @@ def run_headless(task):
     try:
         proc = subprocess.run(cmd, cwd=task["cwd"], text=True, capture_output=True, timeout=AGENT_TIMEOUT,
                               env=dict(os.environ, FACTORY_DENY_READ=json.dumps(deny),
-                                       FACTORY_PII_ALLOW=json.dumps(pii_allow())))
+                                       FACTORY_PII_ALLOW=json.dumps(pii_allow()),
+                                       # The guardrails let only the factory's own sessions change a factory project.
+                                       ITB_FACTORY_SESSION="1"))
     except subprocess.TimeoutExpired:
         raise FactoryError("{} agent ran past {} minutes and was stopped".format(task["agent"], AGENT_TIMEOUT // 60))
     try:

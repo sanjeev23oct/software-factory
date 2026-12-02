@@ -163,3 +163,46 @@ class RevisionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OptionalDesignTest(unittest.TestCase):
+    """Design is optional: skipped at the requirements gate, its own gate is skipped too."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.state, self.wt = root / "state", root / "checkout"
+        (self.state / "items").mkdir(parents=True)
+        (self.wt / "specs" / "1").mkdir(parents=True)
+        self.definition = {
+            "source": {"type": "file"},
+            "stages": [{"id": "requirements", "by": "agent", "produces": ["{spec}/requirements.md"]},
+                       {"id": "approve-requirements", "by": "human"},
+                       {"id": "design", "by": "agent", "produces": ["{spec}/design.md"], "optional": True},
+                       {"id": "approve-design", "by": "human", "when_file": "{checkout}/{spec}/design.md"},
+                       {"id": "visual-spec", "by": "agent", "produces": ["{spec}/visual-spec.md"], "optional": True},
+                       {"id": "approve-screens", "by": "human"}]}
+        fill = lambda item, text: text.replace("{checkout}", str(self.wt)).replace("{spec}", item["spec"])
+        for key, value in (("STATE", self.state), ("DEFINITION", self.definition), ("checkout", lambda item: self.wt),
+                           ("fill", fill), ("log", lambda *a, **k: None)):
+            p = patch.object(flow, key, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.item = {"id": "L1", "ref": "1", "title": "Racks", "spec": "specs/1", "stage": "approve-requirements",
+                     "status": "waiting", "skip": [], "attempts": {}, "source": "file"}
+
+    def test_skipping_the_design_skips_its_gate(self):
+        flow.approve(self.item, ["design", "visual-spec"])
+        flow.step(self.item)
+        self.assertEqual(("approve-screens", "waiting"), (self.item["stage"], self.item["status"]))
+
+    def test_a_design_that_was_written_is_approved_by_a_person(self):
+        (self.wt / "specs" / "1" / "design.md").write_text("# Design\n")
+        self.item.update(stage="approve-design", status="pending")
+        self.assertIsNone(flow.step(self.item))
+        self.assertEqual(("approve-design", "waiting"), (self.item["stage"], self.item["status"]))
+
+    def test_only_optional_steps_can_be_skipped(self):
+        with self.assertRaises(flow.core.FactoryError):
+            flow.approve(self.item, ["approve-design"])

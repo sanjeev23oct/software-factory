@@ -442,6 +442,11 @@ def step(item):
     arrived = item["status"]
     while item["status"] not in ("done", "blocked"):
         stage = current(item)
+        if stage.get("when_file") and not Path(fill(item, stage["when_file"])).exists():
+            # Also for a gate: there is no design to approve when the person skipped the design.
+            log(item, "stage skipped", "{} is not there".format(Path(stage["when_file"]).name))
+            move(item)
+            continue
         if stage["by"] == "human":
             if item["status"] != "waiting":
                 item["status"], item["waiting_since"] = "waiting", utc_now()
@@ -467,10 +472,6 @@ def step(item):
                 move(item, stage["on_fail"])
             else:
                 block(item, "{} failed:\n{}".format(stage["id"], output))
-            continue
-        if stage.get("when_file") and not Path(fill(item, stage["when_file"])).exists():
-            log(item, "stage skipped", "{} is not there".format(Path(stage["when_file"]).name))
-            move(item)
             continue
         phase = item.get("phase", "make") if stage.get("checker") else None
         if item.get("revision") and phase != "check":
@@ -1018,7 +1019,8 @@ def cmd_gates(args):
         body += ["**Reference vs built** (reference, built, difference):", ""] + visuals + [""] if visuals else []
         body += ["To approve, reply `approve`." + (" To change something, reply with what to change."
                                                    if revise_target(item, stage) else "")]
-        body += ["To approve and skip an optional stage: `approve skip {}`.".format(optional[0])] if optional else []
+        body += ["To approve and skip an optional step: {}.".format(", ".join("`approve skip {}`".format(o) for o in optional))
+                 ] if optional else []
         who = "Any member of this project" if "*" in approvers() else "Only " + ", ".join("@" + a for a in approvers())
         body += ["", "{} can approve. <!-- software-factory:gate {} {} -->".format(who, item["id"], stage["id"])]
         ok, output = post_note(item, "\n".join(body) + "\n", "note")
