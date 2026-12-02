@@ -112,6 +112,19 @@ def lint(text, skills_dirs):
     return errors
 
 
+NO_SKILL = ("no skill builds some of this work, so it can't be planned yet. Write the project's skills from its "
+            "code first: /factory-skills in Claude Code (or `itb-sdlc-factory skills`), merge them, then run again")
+
+
+def skill_gaps(text):
+    """Work the plan could not give a skill: lines under "Needs clarification" that say no skill fits."""
+    part = re.split(r"^## Needs clarification\s*$", text, flags=re.M | re.I)
+    if len(part) < 2:
+        return []
+    section = re.split(r"^## ", part[1], flags=re.M)[0]
+    return [line.strip("-* ").strip() for line in section.splitlines() if re.search(r"skill", line, re.I) and line.strip()]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("tasks")
@@ -119,7 +132,12 @@ def main():
     args = p.parse_args()
     # A shared skill library (ai-assets, in the local sandbox) counts as well, after the folders given.
     shared = [d for d in os.environ.get("FACTORY_EXTRA_SKILLS", "").split(os.pathsep) if d]
-    errors = lint(Path(args.tasks).read_text(), (args.skills_dir or []) + shared if args.skills_dir else None)
+    text = Path(args.tasks).read_text()
+    missing = skill_gaps(text)
+    if missing:
+        print("Stopped: " + NO_SKILL + ".\n" + "\n".join("- " + m for m in missing), file=sys.stderr)
+        sys.exit(2)
+    errors = lint(text, (args.skills_dir or []) + shared if args.skills_dir else None)
     if errors:
         sys.exit("\n".join("- " + e for e in errors))
     print("OK")

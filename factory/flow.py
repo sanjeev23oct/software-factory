@@ -1424,6 +1424,10 @@ def cmd_retry(args):
     item = load(args.item)
     if item["status"] != "blocked":
         raise core.FactoryError("{} is not blocked".format(item["id"]))
+    stage = current(item)
+    if stage.get("retry_from"):
+        # What stopped it is fixed outside the item (the project's skills, say): redo the work, not just the check.
+        move(item, stage["retry_from"])
     item["status"], item["attempts"][item["stage"]] = "pending", 0
     log(item, "unblocked by human")
 
